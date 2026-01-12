@@ -15,3 +15,7 @@ core.log
 # OS
 .DS_Store
 Thumbs.db
+
+spec.md
+agent.md
+WINNING_STRATEGY_V2.md

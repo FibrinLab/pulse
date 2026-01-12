@@ -19,13 +19,14 @@ The **Supernova** upgrade decouples consensus from execution. While this enables
 It exposes a simple local API that acts as a **Circuit Breaker**.
 
 ### Core Features
-1.  **Lag Monitor:** Real-time calculation of the time difference between Block Proposal and Execution Notarization.
-2.  **Traffic Light API:** Agents query Pulse before acting.
+1.  **Block Gap Monitor:** Real-time tracking of the difference between proposed blocks and executed blocks, providing a clear indicator of network backpressure.
+2.  **Registry Size Tracking:** Monitors the number of unmatched shard blocks waiting for notarization, serving as a secondary congestion indicator.
+3.  **Traffic Light API:** Agents query Pulse before acting.
     *   `GREEN`: Execution is keeping up with Consensus. Safe to trade.
-    *   `RED`: Backpressure detected (Lag > Threshold). Pause operations to avoid failed txs/slippage.
-3.  **Predictive Velocity:** Calculates the *rate of change* of the lag. If congestion is accelerating, Pulse warns agents *before* the critical threshold is breached.
-4.  **"Chaos Mode" (Demo Feature):** A simulation toggle that artificially injects network lag, allowing judges to verify the "Circuit Breaker" functionality instantly, even if the real network is stable.
-5.  **Hacker Dashboard:** A minimalist, typewriter-styled web dashboard (Next.js) visualizing the network state.
+    *   `RED`: Backpressure detected (Block Gap > 10 blocks or Registry > 50). Pause operations to avoid failed txs/slippage.
+4.  **Gap Velocity:** Calculates the *rate of change* of the block gap (blocks/second). If the gap is growing, Pulse warns agents *before* the critical threshold is breached.
+5.  **"Chaos Mode" (Demo Feature):** A simulation toggle that artificially increases the block gap, allowing judges to verify the "Circuit Breaker" functionality instantly, even if the real network is stable.
+6.  **Hacker Dashboard:** A minimalist, typewriter-styled web dashboard (Next.js) visualizing the network state.
 
 ---
 
@@ -37,7 +38,7 @@ It exposes a simple local API that acts as a **Circuit Breaker**.
 *   **Logic:**
     *   Polls the MultiversX Devnet/Shadow Fork API.
     *   Tracks `Latest Proposed Block` vs `Latest Notarized Block`.
-    *   **Metric:** Calculates `Lag_ms` and `Lag_Velocity` (derivative).
+    *   **Metrics:** Calculates `Block_Gap` (proposed - executed blocks), `Registry_Size` (unmatched blocks), and `Gap_Velocity` (blocks/second).
     *   **Simulation:** Listens for "Chaos" triggers to override real data.
     *   Exposes a fast JSON API at `http://localhost:8080`.
 
@@ -45,12 +46,16 @@ It exposes a simple local API that acts as a **Circuit Breaker**.
 **Response:**
 ```json
 {
-  "status": "GO",           // "GO" or "STOP"
-  "lag_ms": 88,             // Milliseconds of execution lag
-  "velocity": "+12ms/s",    // Is lag increasing or decreasing?
+  "status": "GO",           // "GO", "WARNING", or "STOP"
+  "block_gap": 1,           // Proposed blocks - Executed blocks
+  "registry_size": 5,       // Unmatched shard blocks waiting
+  "gap_velocity": 0.2,      // Rate of change (blocks/second)
   "network_pulse": "STABLE", // "STABLE", "WARNING", "CONGESTED"
-  "proposed_block": 10050,
-  "executed_block": 10049
+  "last_proposed_block": 10050,
+  "last_executed_block": 10049,
+  "predicted_block_gap": 4,
+  "congestion_probability": 0.15,
+  "ai_recommendation": "EXECUTE"
 }
 ```
 
@@ -59,7 +64,7 @@ It exposes a simple local API that acts as a **Circuit Breaker**.
 *   **Design:** Black & White, Monospace/Typewriter font, "Kernel Panic" aesthetic.
 *   **Role:** Visualizes the metrics from the Rust backend for human operators/judges.
 *   **Components:**
-    *   **Live Graph:** Lag over time.
+    *   **Live Graph:** Block gap over time.
     *   **Chaos Switch:** "Inject Latency" button for demos.
     *   **Dev Corner:** Copy-paste code snippets for Python/JS bots.
 
