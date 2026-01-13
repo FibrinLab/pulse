@@ -21,12 +21,17 @@ It exposes a simple local API that acts as a **Circuit Breaker**.
 ### Core Features
 1.  **Block Gap Monitor:** Real-time tracking of the difference between proposed blocks and executed blocks, providing a clear indicator of network backpressure.
 2.  **Registry Size Tracking:** Monitors the number of unmatched shard blocks waiting for notarization, serving as a secondary congestion indicator.
-3.  **Traffic Light API:** Agents query Pulse before acting.
-    *   `GREEN`: Execution is keeping up with Consensus. Safe to trade.
-    *   `RED`: Backpressure detected (Block Gap > 10 blocks or Registry > 50). Pause operations to avoid failed txs/slippage.
+3.  **AI-Powered Predictions:** Machine learning model predicts network congestion 15 seconds ahead with probability scores and recommendations (`EXECUTE`/`WAIT`/`PAUSE`).
 4.  **Gap Velocity:** Calculates the *rate of change* of the block gap (blocks/second). If the gap is growing, Pulse warns agents *before* the critical threshold is breached.
-5.  **"Chaos Mode" (Demo Feature):** A simulation toggle that artificially increases the block gap, allowing judges to verify the "Circuit Breaker" functionality instantly, even if the real network is stable.
-6.  **Hacker Dashboard:** A minimalist, typewriter-styled web dashboard (Next.js) visualizing the network state.
+5.  **Traffic Light API:** Agents query Pulse before acting.
+    *   `GO`: Execution is keeping up with Consensus. Safe to trade.
+    *   `WARNING`: Moderate backpressure detected.
+    *   `STOP`: Backpressure detected (Block Gap > 10 blocks or Gap Velocity > 1.0 blocks/sec). Pause operations.
+6.  **Agent Execution Gateway:** Register agents, submit transactions to an AI-controlled execution queue with automatic throttling based on network conditions.
+7.  **Multi-Agent Coordination:** Resource locking, conflict detection, and agent health monitoring to coordinate multiple agents safely.
+8.  **Transaction Execution:** Real transaction broadcasting to MultiversX network with pre-signed transaction support.
+9.  **"Chaos Mode" (Demo Feature):** A simulation toggle that artificially increases the block gap, allowing judges to verify the "Circuit Breaker" functionality instantly, even if the real network is stable.
+10. **Hacker Dashboard:** A minimalist, typewriter-styled web dashboard (Next.js) with tab-based navigation, agent management, and MetaMask wallet integration.
 
 ---
 
@@ -42,7 +47,11 @@ It exposes a simple local API that acts as a **Circuit Breaker**.
     *   **Simulation:** Listens for "Chaos" triggers to override real data.
     *   Exposes a fast JSON API at `http://localhost:8080`.
 
-**Endpoint:** `GET /status`
+### API Endpoints
+
+**GET /status**
+Returns current network status and metrics.
+
 **Response:**
 ```json
 {
@@ -53,20 +62,51 @@ It exposes a simple local API that acts as a **Circuit Breaker**.
   "network_pulse": "STABLE", // "STABLE", "WARNING", "CONGESTED"
   "last_proposed_block": 10050,
   "last_executed_block": 10049,
+  "is_chaos_mode": false,
+  "network": "devnet",
   "predicted_block_gap": 4,
   "congestion_probability": 0.15,
   "ai_recommendation": "EXECUTE"
 }
 ```
 
+**POST /simulate**
+Toggle Chaos Mode (artificial latency injection for demos).
+
+**POST /network**
+Switch monitoring network (devnet/testnet/mainnet).
+
+**POST /agents/register**
+Register a new agent with PULSE.
+
+**POST /agents/:id/execute**
+Submit a transaction for execution (supports pre-signed transaction hex for real execution).
+
+**GET /agents/:id/queue**
+Get queue status for an agent.
+
+**GET /agents/:id/health**
+Get agent health metrics (execution counts, success rate).
+
+**GET /agents/:id/conflicts**
+Check for resource conflicts for an agent's queued transactions.
+
+**GET /agents**
+List all registered agents and queue statistics.
+
 ### B. The Visualizer (Next.js Frontend)
-*   **Tech:** Next.js 14 (App Router), Tailwind CSS.
+*   **Tech:** Next.js 14 (App Router), Tailwind CSS, Recharts.
 *   **Design:** Black & White, Monospace/Typewriter font, "Kernel Panic" aesthetic.
 *   **Role:** Visualizes the metrics from the Rust backend for human operators/judges.
 *   **Components:**
-    *   **Live Graph:** Block gap over time.
+    *   **Tab-based Navigation:** Overview, Charts, Agents, Integration sections.
+    *   **Live Metrics:** Real-time block gap, registry size, gap velocity with color-coded status indicators.
+    *   **AI Prediction Display:** Shows predicted gap, congestion probability, and recommendations.
+    *   **Agent Management:** Register agents, view queue status, submit transactions.
+    *   **MetaMask Integration:** Wallet connection/disconnection for transaction signing.
+    *   **Live Charts:** Registry size over time visualization.
     *   **Chaos Switch:** "Inject Latency" button for demos.
-    *   **Dev Corner:** Copy-paste code snippets for Python/JS bots.
+    *   **Integration Guide:** Copy-paste code snippets for Python/JS bots.
 
 ---
 
@@ -108,6 +148,26 @@ It exposes a simple local API that acts as a **Circuit Breaker**.
     *   `tailwindcss` (Styling)
     *   `recharts` (or similar for simple line graphs)
 
-## 6. Future Roadmap
-*   **Smart Contract Integration:** An on-chain Oracle that posts the "Lag" metric.
-*   **Predictive AI:** Use historical lag data to predict upcoming congestion.
+## 6. Agent Execution Gateway Features
+
+### Multi-Agent Coordination
+*   **Resource Locking:** Tracks which agents are using which resources (tokens, contracts) to prevent conflicts.
+*   **Conflict Detection:** Identifies when multiple agents want to use the same resource simultaneously.
+*   **Priority System:** Agents can specify priority (1-10) for transaction execution.
+*   **Agent Health Monitoring:** Tracks execution counts, success rates, and failure rates for each agent.
+
+### Transaction Execution
+*   **Pre-signed Transaction Support:** Agents can submit pre-signed transaction hex for real execution on MultiversX network.
+*   **AI-Controlled Execution:** Execution processor respects AI recommendations, automatically pausing during predicted congestion.
+*   **Transaction Broadcasting:** Real transaction broadcasting to MultiversX API endpoints.
+*   **Simulation Mode:** Falls back to simulation if no signed transaction provided (for demos/testing).
+
+### Frontend Integration
+*   **MetaMask Wallet Connection:** Users can connect/disconnect MetaMask wallet for transaction signing.
+*   **Agent Dashboard:** Visual interface for agent registration, queue monitoring, and transaction submission.
+*   **Real-time Updates:** Live polling of agent status, queue sizes, and health metrics.
+
+## 7. Future Roadmap
+*   **Smart Contract Integration:** An on-chain Oracle that posts the block gap metric.
+*   **Enhanced AI Models:** More sophisticated prediction models (LSTM, transformer-based).
+*   **Multi-network Support:** Expanded support for additional blockchain networks.

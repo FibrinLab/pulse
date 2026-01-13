@@ -1,6 +1,6 @@
 use axum::{
-    extract::State,
-    routing::{get, post},
+    extract::{Path, State},
+    routing::{get, post, delete},
     Json, Router,
 };
 use chrono::Utc;
@@ -45,15 +45,23 @@ struct Agent {
     id: String,
     name: String,
     registered_at: u64, // Unix timestamp
-    priority: u8,        // 1-10, higher = more priority
+    priority: u8,        // 1-10, higher = more priority (can be AI-adjusted)
+    // Health metrics
+    total_executions: u64,
+    successful_executions: u64,
+    failed_executions: u64,
+    last_execution_time: Option<u64>, // Unix timestamp
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 struct QueuedTransaction {
+    transaction_id: String,  // Unique ID for this transaction
     agent_id: String,
-    transaction_data: String, // JSON string of transaction
+    transaction_data: String, // JSON string of transaction (deprecated, use signed_transaction)
+    signed_transaction: Option<String>, // Pre-signed transaction hex (required for actual execution)
     queued_at: u64,          // Unix timestamp in milliseconds
     priority: u8,
+    resources: Vec<String>,  // Resource identifiers (tokens, contracts, etc.)
 }
 
 // For priority queue: higher priority comes first
@@ -72,11 +80,21 @@ impl PartialOrd for QueuedTransaction {
 
 impl PartialEq for QueuedTransaction {
     fn eq(&self, other: &Self) -> bool {
-        self.agent_id == other.agent_id && self.queued_at == other.queued_at
+        self.transaction_id == other.transaction_id
     }
 }
 
 impl Eq for QueuedTransaction {}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct DecisionLogEntry {
+    timestamp: i64,              // Unix timestamp in milliseconds
+    recommendation: String,      // "EXECUTE", "WAIT", "PAUSE"
+    predicted_block_gap: u64,
+    congestion_probability: f64,
+    block_gap: u64,
+    gap_velocity: f64,
+}
 
 struct AppState {
     // Map of BlockHash -> ProposalTimestamp (unix seconds)
@@ -94,11 +112,91 @@ struct AppState {
     // Agent System
     agents: RwLock<HashMap<String, Agent>>, // agent_id -> Agent
     execution_queue: RwLock<VecDeque<QueuedTransaction>>, // Priority queue of transactions
+    // Multi-Agent Coordination
+    resource_locks: RwLock<HashMap<String, String>>, // resource_id -> agent_id (who's using it)
+    executing_transactions: RwLock<HashMap<String, QueuedTransaction>>, // transaction_id -> transaction (currently executing)
+    // AI Decision Log
+    ai_decision_log: RwLock<VecDeque<DecisionLogEntry>>, // Recent AI decisions (last 50 entries)
 }
 
 #[derive(Deserialize)]
 struct NetworkRequest {
     network: String,
+}
+
+#[derive(Deserialize)]
+struct AgentRegistrationRequest {
+    id: String,
+    name: String,
+    priority: Option<u8>, // 1-10, defaults to 5
+}
+
+#[derive(Serialize)]
+struct AgentRegistrationResponse {
+    agent_id: String,
+    status: String,
+    message: String,
+}
+
+#[derive(Deserialize)]
+struct TransactionRequest {
+    transaction_data: String, // JSON string of transaction (can be signed transaction hex or JSON)
+    priority: Option<u8>, // 1-10, defaults to agent's priority
+    resources: Option<Vec<String>>, // Resource identifiers (tokens, contracts, etc.)
+    signed_transaction: Option<String>, // Optional: Pre-signed transaction hex (if provided, transaction_data is ignored)
+}
+
+#[derive(Serialize)]
+struct TransactionResponse {
+    transaction_id: String,
+    status: String,
+    queue_position: usize,
+    estimated_wait_ms: u64,
+}
+
+#[derive(Serialize)]
+struct QueueStatusResponse {
+    agent_id: String,
+    queue_size: usize,
+    position: usize,
+    oldest_transaction_age_ms: u64,
+    ai_recommendation: String,
+    execution_paused: bool,
+}
+
+#[derive(Serialize)]
+struct ConflictInfo {
+    resource: String,
+    locked_by_agent: String,
+}
+
+#[derive(Serialize)]
+struct AgentHealthResponse {
+    agent_id: String,
+    total_executions: u64,
+    successful_executions: u64,
+    failed_executions: u64,
+    success_rate: f64,
+    last_execution_time: Option<u64>,
+}
+
+#[derive(Serialize)]
+struct ConflictStatusResponse {
+    transaction_id: String,
+    has_conflicts: bool,
+    conflicts: Vec<ConflictInfo>,
+}
+
+#[derive(Deserialize)]
+struct CancelTransactionRequest {
+    transaction_id: String,
+}
+
+#[derive(Serialize)]
+struct CancelTransactionResponse {
+    transaction_id: String,
+    status: String,
+    message: String,
 }
 
 // --- API Response Structures ---
@@ -148,6 +246,9 @@ async fn main() {
         processed_metachain_blocks: RwLock::new(HashMap::new()),
         agents: RwLock::new(HashMap::new()),
         execution_queue: RwLock::new(VecDeque::new()),
+        resource_locks: RwLock::new(HashMap::new()),
+        executing_transactions: RwLock::new(HashMap::new()),
+        ai_decision_log: RwLock::new(VecDeque::new()),
     });
 
     // Spawn Background Watcher
@@ -156,17 +257,43 @@ async fn main() {
         run_watcher(watcher_state).await;
     });
 
+    // Spawn Execution Processor (AI-controlled transaction execution)
+    let executor_state = state.clone();
+    tokio::spawn(async move {
+        run_execution_processor(executor_state).await;
+    });
+
     // Start API Server
     let app = Router::new()
         .route("/status", get(get_status))
         .route("/simulate", post(toggle_chaos))
         .route("/network", post(set_network))
+        .route("/agents/register", post(register_agent))
+        .route("/agents/:id", delete(delete_agent))
+        .route("/agents/:id/execute", post(submit_transaction))
+        .route("/agents/:id/queue", get(get_queue_status))
+        .route("/agents/:id/health", get(get_agent_health))
+        .route("/agents/:id/conflicts", get(check_conflicts))
+        .route("/agents/:id/cancel", post(cancel_transaction))
+        .route("/agents", get(list_agents))
         .layer(CorsLayer::permissive())
         .with_state(state);
 
     let listener = tokio::net::TcpListener::bind("0.0.0.0:8080").await.unwrap();
     println!("[SERVER] PULSE API listening on http://0.0.0.0:8080");
-    println!("[SERVER] Endpoints: GET /status, POST /simulate, POST /network");
+    println!("[SERVER] Endpoints:");
+    println!("[SERVER]   GET  /status");
+    println!("[SERVER]   GET  /ai/decisions");
+    println!("[SERVER]   POST /simulate");
+    println!("[SERVER]   POST /network");
+    println!("[SERVER]   POST /agents/register");
+    println!("[SERVER]   DELETE /agents/:id");
+    println!("[SERVER]   POST /agents/:id/execute");
+    println!("[SERVER]   GET  /agents/:id/queue");
+    println!("[SERVER]   GET  /agents/:id/health");
+    println!("[SERVER]   GET  /agents/:id/conflicts");
+    println!("[SERVER]   POST /agents/:id/cancel");
+    println!("[SERVER]   GET  /agents");
     println!("[SERVER] Initial network: DEVNET");
     axum::serve(listener, app).await.unwrap();
 }
@@ -376,6 +503,39 @@ async fn fetch_metachain_details(client: &Client, hash: &str, network: &str) -> 
     Ok(details)
 }
 
+// Broadcast a signed transaction to MultiversX network
+async fn broadcast_transaction(client: &Client, signed_tx_hex: &str, network: &str) -> Result<String, Box<dyn std::error::Error + Send + Sync>> {
+    let base_url = get_api_base_url(network);
+    let url = format!("{}/transactions", base_url);
+    
+    // MultiversX API expects transaction in hex format
+    let payload = serde_json::json!({
+        "tx": signed_tx_hex
+    });
+    
+    let resp = client
+        .post(&url)
+        .header("Content-Type", "application/json")
+        .json(&payload)
+        .send()
+        .await?;
+    
+    let status = resp.status();
+    if status.is_success() {
+        let result: Value = resp.json().await?;
+        // Extract transaction hash from response
+        let tx_hash = result.get("txHash")
+            .or_else(|| result.get("hash"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("unknown")
+            .to_string();
+        Ok(tx_hash)
+    } else {
+        let error_text = resp.text().await.unwrap_or_else(|_| "Unknown error".to_string());
+        Err(format!("Transaction broadcast failed ({}): {}", status, error_text).into())
+    }
+}
+
 fn update_metrics(state: &Arc<AppState>, block_gap: u64, registry_size: u64, executed_nonce: u64, network: &str) {
     let chaos = *state.chaos_mode.read().unwrap();
     
@@ -443,8 +603,25 @@ fn update_metrics(state: &Arc<AppState>, block_gap: u64, registry_size: u64, exe
     status.network = network.to_string();
     status.predicted_block_gap = predicted_gap;
     status.congestion_probability = congestion_prob;
-    status.ai_recommendation = ai_recommendation;
+    status.ai_recommendation = ai_recommendation.clone();
     status.lag_ms = 0; // Legacy field - deprecated
+    drop(status);
+    
+    // Log AI decision
+    let mut decision_log = state.ai_decision_log.write().unwrap();
+    decision_log.push_back(DecisionLogEntry {
+        timestamp: now,
+        recommendation: ai_recommendation,
+        predicted_block_gap: predicted_gap,
+        congestion_probability: congestion_prob,
+        block_gap: final_block_gap,
+        gap_velocity: velocity,
+    });
+    
+    // Keep last 50 entries
+    while decision_log.len() > 50 {
+        decision_log.pop_front();
+    }
 }
 
 // --- AI Prediction Logic ---
@@ -491,6 +668,24 @@ async fn get_status(State(state): State<Arc<AppState>>) -> Json<PulseStatus> {
     // Ensure network is always up to date
     status.network = state.network.read().unwrap().clone();
     Json(status)
+}
+
+async fn get_ai_decisions(State(state): State<Arc<AppState>>) -> Json<Value> {
+    let log = state.ai_decision_log.read().unwrap();
+    let decisions: Vec<Value> = log.iter().map(|entry| {
+        serde_json::json!({
+            "timestamp": entry.timestamp,
+            "recommendation": entry.recommendation,
+            "predicted_block_gap": entry.predicted_block_gap,
+            "congestion_probability": entry.congestion_probability,
+            "block_gap": entry.block_gap,
+            "gap_velocity": entry.gap_velocity,
+        })
+    }).collect();
+    Json(serde_json::json!({
+        "decisions": decisions,
+        "count": decisions.len(),
+    }))
 }
 
 async fn toggle_chaos(State(state): State<Arc<AppState>>) -> Json<Value> {
@@ -554,5 +749,512 @@ async fn set_network(State(state): State<Arc<AppState>>, Json(req): Json<Network
     } else {
         eprintln!("[ERROR] Invalid network requested: {} (must be 'devnet', 'testnet', or 'mainnet')", network);
         Json(serde_json::json!({ "error": "Invalid network. Use 'devnet', 'testnet', or 'mainnet'" }))
+    }
+}
+
+// --- Agent Execution Gateway Handlers ---
+
+async fn register_agent(State(state): State<Arc<AppState>>, Json(req): Json<AgentRegistrationRequest>) -> Json<AgentRegistrationResponse> {
+    let priority = req.priority.unwrap_or(5).min(10).max(1);
+    let now = Utc::now().timestamp() as u64;
+    
+    let agent = Agent {
+        id: req.id.clone(),
+        name: req.name.clone(),
+        registered_at: now,
+        priority,
+        total_executions: 0,
+        successful_executions: 0,
+        failed_executions: 0,
+        last_execution_time: None,
+    };
+    
+    let mut agents = state.agents.write().unwrap();
+    let already_exists = agents.contains_key(&req.id);
+    
+    if already_exists {
+        Json(AgentRegistrationResponse {
+            agent_id: req.id.clone(),
+            status: "error".to_string(),
+            message: format!("Agent '{}' is already registered", req.id),
+        })
+    } else {
+        agents.insert(req.id.clone(), agent);
+        println!("[AGENT] Registered agent: {} (priority: {})", req.id, priority);
+        Json(AgentRegistrationResponse {
+            agent_id: req.id.clone(),
+            status: "registered".to_string(),
+            message: format!("Agent '{}' registered successfully", req.id),
+        })
+    }
+}
+
+async fn delete_agent(
+    Path(agent_id): Path<String>,
+    State(state): State<Arc<AppState>>,
+) -> Result<Json<Value>, Json<Value>> {
+    // Check if agent exists
+    let exists = {
+        let agents = state.agents.read().unwrap();
+        agents.contains_key(&agent_id)
+    };
+    
+    if !exists {
+        return Err(Json(serde_json::json!({ 
+            "error": format!("Agent '{}' not found", agent_id) 
+        })));
+    }
+    
+    // Remove agent
+    {
+        let mut agents = state.agents.write().unwrap();
+        agents.remove(&agent_id);
+        println!("[AGENT] Agent '{}' deleted", agent_id);
+    }
+    
+    // Clean up queued transactions for this agent
+    {
+        let mut queue = state.execution_queue.write().unwrap();
+        let initial_size = queue.len();
+        let mut new_queue = VecDeque::new();
+        for tx in queue.iter() {
+            if tx.agent_id != agent_id {
+                new_queue.push_back(tx.clone());
+            }
+        }
+        let removed_count = initial_size - new_queue.len();
+        *queue = new_queue;
+        if removed_count > 0 {
+            println!("[AGENT] Removed {} queued transactions for agent '{}'", removed_count, agent_id);
+        }
+    }
+    
+    // Clean up resource locks held by this agent
+    {
+        let mut locks = state.resource_locks.write().unwrap();
+        let resources_to_remove: Vec<String> = locks.iter()
+            .filter(|(_, agent)| *agent == &agent_id)
+            .map(|(resource, _)| resource.clone())
+            .collect();
+        let lock_count = resources_to_remove.len();
+        for resource in resources_to_remove {
+            locks.remove(&resource);
+        }
+        if lock_count > 0 {
+            println!("[AGENT] Released {} resource locks for agent '{}'", lock_count, agent_id);
+        }
+    }
+    
+    // Clean up executing transactions for this agent
+    {
+        let mut executing = state.executing_transactions.write().unwrap();
+        let tx_to_remove: Vec<String> = executing.iter()
+            .filter(|(_, tx)| tx.agent_id == agent_id)
+            .map(|(tx_id, _)| tx_id.clone())
+            .collect();
+        for tx_id in tx_to_remove {
+            executing.remove(&tx_id);
+        }
+    }
+    
+    Ok(Json(serde_json::json!({
+        "agent_id": agent_id,
+        "status": "deleted",
+        "message": format!("Agent '{}' and all associated resources deleted successfully", agent_id),
+    })))
+}
+
+async fn submit_transaction(
+    Path(agent_id): Path<String>,
+    State(state): State<Arc<AppState>>,
+    Json(req): Json<TransactionRequest>,
+) -> Result<Json<TransactionResponse>, Json<Value>> {
+    // Check if agent exists and get priority
+    let agent_priority = {
+        let agents = state.agents.read().unwrap();
+        let agent = agents.get(&agent_id).ok_or_else(|| {
+            Json(serde_json::json!({ "error": format!("Agent '{}' not found. Register first.", agent_id) }))
+        })?;
+        agent.priority
+    };
+    
+    // Determine priority (use request priority or agent's default)
+    let priority = req.priority.unwrap_or(agent_priority).min(10).max(1);
+    
+    // Generate transaction ID
+    let mut hasher = DefaultHasher::new();
+    Utc::now().timestamp_millis().hash(&mut hasher);
+    agent_id.hash(&mut hasher);
+    req.transaction_data.hash(&mut hasher);
+    let transaction_id = format!("tx_{:x}", hasher.finish());
+    
+    // Check for resource conflicts
+    let resources = req.resources.unwrap_or_default();
+    let conflicting_resources: Vec<String> = {
+        let locks = state.resource_locks.read().unwrap();
+        resources.iter()
+            .filter(|r| locks.contains_key(*r))
+            .cloned()
+            .collect()
+    };
+    
+    // Add to queue
+    let now = Utc::now().timestamp_millis() as u64;
+    let transaction = QueuedTransaction {
+        transaction_id: transaction_id.clone(),
+        agent_id: agent_id.clone(),
+        transaction_data: req.transaction_data.clone(), // Keep for backward compatibility
+        signed_transaction: req.signed_transaction.clone(),
+        queued_at: now,
+        priority,
+        resources: resources.clone(),
+    };
+    
+    let mut queue = state.execution_queue.write().unwrap();
+    queue.push_back(transaction);
+    let queue_size = queue.len();
+    drop(queue);
+    
+    // Log conflicts if any
+    if !conflicting_resources.is_empty() {
+        println!("[CONFLICT] Agent '{}' transaction {} has conflicts on resources: {:?}", 
+            agent_id, transaction_id, conflicting_resources);
+    }
+    
+    println!("[AGENT] Agent '{}' submitted transaction {} (priority: {}, queue size: {}, resources: {:?})", 
+        agent_id, transaction_id, priority, queue_size, resources);
+    
+    Ok(Json(TransactionResponse {
+        transaction_id,
+        status: if conflicting_resources.is_empty() { "queued".to_string() } else { "queued_with_conflicts".to_string() },
+        queue_position: queue_size,
+        estimated_wait_ms: (queue_size as u64) * 100, // Rough estimate: 100ms per transaction
+    }))
+}
+
+async fn get_queue_status(Path(agent_id): Path<String>, State(state): State<Arc<AppState>>) -> Result<Json<QueueStatusResponse>, Json<Value>> {
+    // Check if agent exists
+    let agents = state.agents.read().unwrap();
+    agents.get(&agent_id).ok_or_else(|| {
+        Json(serde_json::json!({ "error": format!("Agent '{}' not found", agent_id) }))
+    })?;
+    drop(agents);
+    
+    let queue = state.execution_queue.read().unwrap();
+    let status = state.status.read().unwrap();
+    
+    // Count transactions for this agent
+    let agent_transactions: Vec<&QueuedTransaction> = queue.iter()
+        .filter(|tx| tx.agent_id == agent_id)
+        .collect();
+    
+    let queue_size = agent_transactions.len();
+    let oldest_age = agent_transactions.iter()
+        .map(|tx| Utc::now().timestamp_millis() as u64 - tx.queued_at)
+        .min()
+        .unwrap_or(0);
+    
+    // Find position in overall queue (considering priority)
+    let mut position = 1;
+    for tx in queue.iter() {
+        if tx.agent_id == agent_id && tx.transaction_id == agent_transactions.first().map(|t| t.transaction_id.clone()).unwrap_or_default() {
+            break;
+        }
+        if tx.priority > agent_transactions.first().map(|t| t.priority).unwrap_or(0) ||
+           (tx.priority == agent_transactions.first().map(|t| t.priority).unwrap_or(0) && tx.queued_at < agent_transactions.first().map(|t| t.queued_at).unwrap_or(0)) {
+            position += 1;
+        }
+    }
+    
+    let execution_paused = status.ai_recommendation == "PAUSE" || status.status == "STOP";
+    
+    Ok(Json(QueueStatusResponse {
+        agent_id,
+        queue_size,
+        position,
+        oldest_transaction_age_ms: oldest_age,
+        ai_recommendation: status.ai_recommendation.clone(),
+        execution_paused,
+    }))
+}
+
+async fn get_agent_health(
+    Path(agent_id): Path<String>,
+    State(state): State<Arc<AppState>>,
+) -> Result<Json<AgentHealthResponse>, Json<Value>> {
+    let agents = state.agents.read().unwrap();
+    let agent = agents.get(&agent_id).ok_or_else(|| {
+        Json(serde_json::json!({ "error": format!("Agent '{}' not found", agent_id) }))
+    })?;
+    
+    let success_rate = if agent.total_executions > 0 {
+        agent.successful_executions as f64 / agent.total_executions as f64
+    } else {
+        0.0
+    };
+    
+    Ok(Json(AgentHealthResponse {
+        agent_id: agent.id.clone(),
+        total_executions: agent.total_executions,
+        successful_executions: agent.successful_executions,
+        failed_executions: agent.failed_executions,
+        success_rate,
+        last_execution_time: agent.last_execution_time,
+    }))
+}
+
+async fn check_conflicts(
+    Path(agent_id): Path<String>,
+    State(state): State<Arc<AppState>>,
+) -> Result<Json<Value>, Json<Value>> {
+    let agents = state.agents.read().unwrap();
+    agents.get(&agent_id).ok_or_else(|| {
+        Json(serde_json::json!({ "error": format!("Agent '{}' not found", agent_id) }))
+    })?;
+    drop(agents);
+    
+    let queue = state.execution_queue.read().unwrap();
+    let locks = state.resource_locks.read().unwrap();
+    
+    // Find all transactions for this agent and check conflicts
+    let agent_transactions: Vec<&QueuedTransaction> = queue.iter()
+        .filter(|tx| tx.agent_id == agent_id)
+        .collect();
+    
+    let queue_count = agent_transactions.len();
+    let mut all_conflicts: Vec<ConflictInfo> = Vec::new();
+    for tx in agent_transactions {
+        for resource in &tx.resources {
+            if let Some(locked_by) = locks.get(resource) {
+                if *locked_by != agent_id {
+                    all_conflicts.push(ConflictInfo {
+                        resource: resource.clone(),
+                        locked_by_agent: locked_by.clone(),
+                    });
+                }
+            }
+        }
+    }
+    
+    Ok(Json(serde_json::json!({
+        "agent_id": agent_id,
+        "has_conflicts": !all_conflicts.is_empty(),
+        "conflicts": all_conflicts,
+        "queued_transactions": queue_count,
+    })))
+}
+
+async fn cancel_transaction(
+    Path(agent_id): Path<String>,
+    State(state): State<Arc<AppState>>,
+    Json(req): Json<CancelTransactionRequest>,
+) -> Result<Json<CancelTransactionResponse>, Json<Value>> {
+    // Check if agent exists
+    let agents = state.agents.read().unwrap();
+    agents.get(&agent_id).ok_or_else(|| {
+        Json(serde_json::json!({ "error": format!("Agent '{}' not found", agent_id) }))
+    })?;
+    drop(agents);
+    
+    let transaction_id = req.transaction_id.clone();
+    let mut queue = state.execution_queue.write().unwrap();
+    
+    // Remove transaction from queue (rebuild queue without the specified transaction)
+    let mut new_queue = VecDeque::new();
+    let mut found = false;
+    for tx in queue.iter() {
+        if tx.transaction_id == transaction_id && tx.agent_id == agent_id {
+            found = true;
+            // Skip this transaction (don't add to new_queue)
+        } else {
+            new_queue.push_back(tx.clone());
+        }
+    }
+    
+    if found {
+        *queue = new_queue;
+        println!("[AGENT] Agent '{}' cancelled transaction {}", agent_id, transaction_id);
+        Ok(Json(CancelTransactionResponse {
+            transaction_id: transaction_id.clone(),
+            status: "cancelled".to_string(),
+            message: format!("Transaction {} cancelled successfully", transaction_id),
+        }))
+    } else {
+        Err(Json(serde_json::json!({ 
+            "error": format!("Transaction '{}' not found in queue for agent '{}'", transaction_id, agent_id) 
+        })))
+    }
+}
+
+async fn list_agents(State(state): State<Arc<AppState>>) -> Json<Value> {
+    let agents = state.agents.read().unwrap();
+    let queue = state.execution_queue.read().unwrap();
+    
+    let agent_list: Vec<Value> = agents.iter().map(|(id, agent)| {
+        let queue_count = queue.iter().filter(|tx| tx.agent_id == *id).count();
+        let success_rate = if agent.total_executions > 0 {
+            agent.successful_executions as f64 / agent.total_executions as f64
+        } else {
+            0.0
+        };
+        serde_json::json!({
+            "id": agent.id,
+            "name": agent.name,
+            "priority": agent.priority,
+            "registered_at": agent.registered_at,
+            "queued_transactions": queue_count,
+            "total_executions": agent.total_executions,
+            "success_rate": success_rate,
+            "last_execution_time": agent.last_execution_time,
+        })
+    }).collect();
+    
+    Json(serde_json::json!({
+        "agents": agent_list,
+        "total_agents": agents.len(),
+        "total_queue_size": queue.len(),
+    }))
+}
+
+// --- Execution Processor (AI-Controlled) ---
+
+async fn run_execution_processor(state: Arc<AppState>) {
+    let mut interval = time::interval(Duration::from_millis(500)); // Check every 500ms
+    println!("[EXECUTOR] Started AI-controlled execution processor (500ms interval)");
+    println!("[EXECUTOR] Transaction execution: Real (if signed_transaction provided) or Simulated (for demo)");
+    
+    loop {
+        interval.tick().await;
+        
+        // Get current AI recommendation
+        let should_execute = {
+            let status = state.status.read().unwrap();
+            status.ai_recommendation == "EXECUTE" && status.status != "STOP"
+        };
+        
+        if !should_execute {
+            // AI says pause/wait - skip execution this cycle
+            continue;
+        }
+        
+        // Process queue (execute up to 5 transactions per cycle)
+        let mut executed_count = 0;
+        let max_per_cycle = 5;
+        
+        while executed_count < max_per_cycle {
+            // Find next transaction without conflicts
+            let next_transaction = {
+                let mut queue = state.execution_queue.write().unwrap();
+                let locks = state.resource_locks.read().unwrap();
+                
+                // Find first transaction without resource conflicts by iterating
+                let mut found_tx: Option<QueuedTransaction> = None;
+                let mut found_idx: Option<usize> = None;
+                
+                for (idx, tx) in queue.iter().enumerate() {
+                    // Check if all resources are available
+                    let has_conflicts = tx.resources.iter().any(|r| {
+                        locks.contains_key(r) && locks.get(r) != Some(&tx.agent_id)
+                    });
+                    
+                    if !has_conflicts {
+                        found_tx = Some(tx.clone());
+                        found_idx = Some(idx);
+                        break;
+                    }
+                }
+                
+                // Remove the found transaction by rebuilding queue (VecDeque limitation)
+                if let (Some(tx), Some(idx)) = (found_tx, found_idx) {
+                    let mut new_queue = VecDeque::new();
+                    for (i, item) in queue.iter().enumerate() {
+                        if i != idx {
+                            new_queue.push_back(item.clone());
+                        }
+                    }
+                    *queue = new_queue;
+                    Some(tx)
+                } else {
+                    None
+                }
+            };
+            
+            if let Some(tx) = next_transaction {
+                // Lock resources
+                {
+                    let mut locks = state.resource_locks.write().unwrap();
+                    for resource in &tx.resources {
+                        locks.insert(resource.clone(), tx.agent_id.clone());
+                    }
+                }
+                
+                // Mark as executing
+                {
+                    let mut executing = state.executing_transactions.write().unwrap();
+                    executing.insert(tx.transaction_id.clone(), tx.clone());
+                }
+                
+                println!("[EXECUTOR] Executing transaction {} from agent '{}' (priority: {}, resources: {:?})", 
+                    tx.transaction_id, tx.agent_id, tx.priority, tx.resources);
+                
+                // Actually execute the transaction if signed_transaction is provided
+                let execution_success = if let Some(signed_tx) = &tx.signed_transaction {
+                    let network = state.network.read().unwrap().clone();
+                    let client = Client::new();
+                    match broadcast_transaction(&client, signed_tx, &network).await {
+                        Ok(tx_hash) => {
+                            println!("[EXECUTOR] Transaction {} broadcast successfully! Hash: {}", tx.transaction_id, tx_hash);
+                            true
+                        }
+                        Err(e) => {
+                            eprintln!("[EXECUTOR] Failed to broadcast transaction {}: {}", tx.transaction_id, e);
+                            false
+                        }
+                    }
+                } else {
+                    // No signed transaction provided - simulate execution (for demo/development)
+                    println!("[EXECUTOR] No signed transaction provided for {}, simulating execution", tx.transaction_id);
+                    tokio::time::sleep(Duration::from_millis(50)).await;
+                    true // Simulated success
+                };
+                
+                // Update agent health metrics
+                {
+                    let mut agents = state.agents.write().unwrap();
+                    if let Some(agent) = agents.get_mut(&tx.agent_id) {
+                        agent.total_executions += 1;
+                        if execution_success {
+                            agent.successful_executions += 1;
+                        } else {
+                            agent.failed_executions += 1;
+                        }
+                        agent.last_execution_time = Some(Utc::now().timestamp() as u64);
+                    }
+                }
+                
+                // Unlock resources
+                {
+                    let mut locks = state.resource_locks.write().unwrap();
+                    for resource in &tx.resources {
+                        locks.remove(resource);
+                    }
+                }
+                
+                // Remove from executing
+                {
+                    let mut executing = state.executing_transactions.write().unwrap();
+                    executing.remove(&tx.transaction_id);
+                }
+                
+                executed_count += 1;
+            } else {
+                // No conflict-free transactions available, skip this cycle
+                break;
+            }
+        }
+        
+        if executed_count > 0 {
+            println!("[EXECUTOR] Executed {} transactions this cycle", executed_count);
+        }
     }
 }

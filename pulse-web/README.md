@@ -97,34 +97,44 @@ app/
    - Real-time updates without page refresh
    - Smooth transitions between data points
 
+### Navigation Sections
+
+The dashboard uses a sidebar navigation with the following sections:
+
+- **Overview**: Network status, AI predictions, metrics (block gap, registry size, gap velocity), block heights, and controls
+- **Charts**: Live registry size visualization over time
+- **Agents**: Agent Execution Gateway - register agents, view queue status, submit transactions
+- **Integration**: API documentation and code examples
+
 ### Key Components
 
-#### Network Status Card
-- Displays current status: GO, STOP, or WARNING
-- Shows network pulse state (STABLE, WARNING, CONGESTED)
-- Alerts when backpressure is detected
+#### Overview Section
+- **Network Status Card**: Displays current status (GO/STOP/WARNING) with color coding (green/yellow/red)
+- **AI Prediction Card**: Predicted gap, congestion probability, and AI recommendation with color coding
+- **Metrics Grid**: Block Gap, Registry Size, and Gap Velocity with visual indicators
+- **Block Heights**: Proposed vs Executed blocks
+- **Controls**: Chaos Mode toggle and Network info
 
-#### Metrics Grid
-- **Block Gap**: Current block gap (proposed - executed blocks) with progress bar
-- **Registry Size**: Number of unmatched shard blocks waiting for notarization
-- **Gap Velocity**: Rate of change (blocks/second) with trend indicators
-- **AI Prediction**: Predicted block gap 15 seconds ahead, congestion probability, and AI recommendation
-- **Block Heights**: Proposed vs Executed blocks with gap calculation
-
-#### Live Block Gap Chart
-- Line chart showing block gap over time
+#### Charts Section
+- **Live Registry Size Chart**: Line chart showing registry size over time
 - 50-second rolling window
 - Updates in real-time as new data arrives
+
+#### Agents Section (Agent Execution Gateway)
+- **Agent Registration Form**: Register new agents with ID, name, and priority
+- **Agent List**: View all registered agents with queue statistics
+- **Transaction Submission**: Submit test transactions for registered agents
+- **Queue Status**: Real-time queue size and AI recommendation display
+
+#### Integration Section
+- **API Documentation**: Complete endpoint reference
+- **Code Examples**: Python and JavaScript integration snippets
+- **Agent Gateway Endpoints**: Documentation for agent registration and execution APIs
 
 #### Chaos Mode Toggle
 - Button to enable/disable artificial latency injection
 - Calls `POST /simulate` endpoint on the backend
 - Visual feedback when active
-
-#### Dev Corner
-- Code snippets for Python and JavaScript
-- Quick reference for API integration
-- Copy-paste ready examples
 
 ### API Integration
 
@@ -162,6 +172,24 @@ The dashboard communicates with the PULSE Core backend via REST API:
 **POST /simulate**
 - Toggles chaos mode on/off
 - Returns updated status with `is_chaos_mode` flag
+
+**Agent Execution Gateway Endpoints:**
+
+**POST /agents/register**
+- Register a new agent
+- Request body: `{ "id": string, "name": string, "priority": number (1-10) }`
+
+**POST /agents/:id/execute**
+- Submit a transaction for execution
+- Request body: `{ "transaction_data": string, "priority": number (optional) }`
+
+**GET /agents/:id/queue**
+- Get queue status for a specific agent
+- Returns queue size, position, and AI recommendation
+
+**GET /agents**
+- List all registered agents
+- Returns agent list with queue statistics
 
 ### Styling & Theme
 

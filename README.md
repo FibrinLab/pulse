@@ -13,9 +13,13 @@
 *   **⚡ Real-Time Block Gap Monitor:** Tracks the difference between proposed blocks and executed blocks, providing a clear indicator of network backpressure.
 *   **🤖 AI-Powered Predictions:** Machine learning model predicts network congestion 15 seconds ahead with probability scores.
 *   **🔮 Gap Velocity:** Tracks the rate of change of the block gap (blocks/second) to predict congestion trends.
-*   **🚦 Traffic Light API:** Simple `GO` / `STOP` signal for bot integration, enhanced with AI recommendations (`EXECUTE`/`WAIT`/`PAUSE`).
+*   **🚦 Traffic Light API:** Simple `GO` / `WARNING` / `STOP` signal for bot integration, enhanced with AI recommendations (`EXECUTE`/`WAIT`/`PAUSE`).
+*   **🤖 Agent Execution Gateway:** Register agents, submit transactions to an AI-controlled execution queue with automatic throttling based on network conditions.
+*   **🔒 Multi-Agent Coordination:** Resource locking, conflict detection, and agent health monitoring to coordinate multiple agents safely.
+*   **📡 Transaction Execution:** Real transaction broadcasting to MultiversX network with pre-signed transaction support.
+*   **💼 MetaMask Integration:** Wallet connection/disconnection for transaction signing in the dashboard.
 *   **🔥 Chaos Mode:** Simulation tool for demos—inject artificial network latency to test your agent's safety mechanisms.
-*   **🖥️ Hacker Dashboard:** A "Kernel Panic" styled CLI/Web interface for visualizing the network's heartbeat and AI predictions.
+*   **🖥️ Hacker Dashboard:** A "Kernel Panic" styled CLI/Web interface with tab-based navigation for monitoring network status, metrics, charts, and agent management.
 
 ---
 
@@ -116,6 +120,85 @@ The `/status` endpoint returns:
 - `predicted_block_gap`: Predicted block gap 15 seconds into the future
 - `congestion_probability`: 0.0-1.0 probability of congestion
 - `ai_recommendation`: `"EXECUTE"`, `"WAIT"`, or `"PAUSE"` based on predictions
+
+---
+
+## 🤖 Agent Execution Gateway
+
+PULSE provides an AI-controlled execution gateway for autonomous agents. Agents can register, submit transactions to a queue, and PULSE will execute them based on AI predictions of network conditions.
+
+### Agent API Endpoints
+
+**POST /agents/register**
+Register a new agent with PULSE.
+
+```json
+{
+  "id": "arbitrage_bot_1",
+  "name": "Arbitrage Bot",
+  "priority": 8
+}
+```
+
+**POST /agents/:id/execute**
+Submit a transaction for execution. Supports both simulation mode (transaction_data) and real execution (signed_transaction hex).
+
+```json
+{
+  "transaction_data": "{...}",  // Optional: for simulation/demo
+  "signed_transaction": "0x...", // Optional: pre-signed transaction hex for real execution
+  "priority": 8,
+  "resources": ["token:USDC", "pool:1"]  // Optional: resource identifiers for conflict detection
+}
+```
+
+**GET /agents/:id/queue**
+Get queue status for an agent (queue size, position, AI recommendation, execution status).
+
+**GET /agents/:id/health**
+Get agent health metrics (total executions, successful executions, failed executions, success rate, last execution time).
+
+**GET /agents/:id/conflicts**
+Check for resource conflicts for an agent's queued transactions.
+
+**GET /agents**
+List all registered agents with queue statistics and health metrics.
+
+### How It Works
+
+1. **Agent Registration:** Agents register with PULSE using the `/agents/register` endpoint
+2. **Transaction Submission:** Agents submit transactions via `/agents/:id/execute`
+   - For real execution: Provide `signed_transaction` hex (agents sign using MultiversX SDK)
+   - For simulation/demo: Provide `transaction_data` JSON
+3. **Resource Tracking:** Agents can specify `resources` to enable conflict detection
+4. **AI Evaluation:** PULSE's AI processor evaluates network conditions every 500ms
+5. **Execution Control:** Transactions are executed automatically when `ai_recommendation == "EXECUTE"` and network status is not `STOP`
+6. **Automatic Throttling:** Execution pauses automatically during predicted congestion (`PAUSE`/`WAIT` recommendations)
+7. **Conflict Resolution:** Execution processor skips transactions with resource conflicts
+8. **Transaction Broadcasting:** Real transactions are broadcast to MultiversX network API
+9. **Health Tracking:** Success/failure tracked in agent health metrics
+
+### Multi-Agent Coordination
+
+- **Resource Locking:** Resources are locked during transaction execution to prevent conflicts
+- **Conflict Detection:** System detects when multiple agents want to use the same resource
+- **Priority System:** Higher priority transactions execute first
+- **Health Monitoring:** Track execution success rates, failure counts, and performance metrics per agent
+
+### Transaction Execution Modes
+
+- **Real Execution:** Agents provide pre-signed transaction hex → PULSE broadcasts to MultiversX network
+- **Simulation Mode:** No signed transaction provided → PULSE simulates execution (for demos/testing)
+
+### Dashboard Features
+
+- **Tab-based Navigation:** Overview, Charts, Agents, Integration sections
+- **Real-time Metrics:** Live updates of block gap, registry size, gap velocity
+- **AI Prediction Display:** Visual indicators for predicted gap, congestion probability, and recommendations
+- **Agent Management UI:** Register agents, view queue status, submit transactions
+- **MetaMask Integration:** Connect/disconnect wallet for transaction signing
+- **Color-coded Status:** Visual indicators for network status (GO=green, WARNING=yellow, STOP=red)
+- **Live Charts:** Registry size visualization over time
 
 **Legacy Field:**
 - `lag_ms`: Deprecated (always 0). Use `block_gap` instead.
