@@ -176,7 +176,7 @@ export default function Home() {
   // Chaos Toggle Handler
   const toggleChaos = async () => {
     try {
-      await fetch("http://localhost:8080/simulate", { method: "POST" });
+      await fetch(`${API_URL}/simulate`, { method: "POST" });
     } catch (e) {
       console.error("Failed to toggle chaos");
     }
@@ -192,7 +192,7 @@ export default function Home() {
       onConfirm: async () => {
         setModal({ ...modal, isOpen: false });
         try {
-          const res = await fetch(`http://localhost:8080/agents/${agentId}`, {
+          const res = await fetch(`${API_URL}/agents/${agentId}`, {
             method: "DELETE",
           });
           
@@ -245,7 +245,7 @@ export default function Home() {
     
     setRegistering(true);
     try {
-      const res = await fetch("http://localhost:8080/agents/register", {
+      const res = await fetch(`${API_URL}/agents/register`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -299,7 +299,7 @@ export default function Home() {
     
     try {
       console.log(`[NETWORK] Attempting to switch to ${networkLower.toUpperCase()}`);
-      const res = await fetch("http://localhost:8080/network", {
+      const res = await fetch(`${API_URL}/network`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ network: networkLower }),
@@ -813,7 +813,7 @@ export default function Home() {
                           onClick={async () => {
                             // Submit a test transaction (simulated - no signed_transaction)
                             try {
-                              const res = await fetch(`http://localhost:8080/agents/${agent.id}/execute`, {
+                              const res = await fetch(`${API_URL}/agents/${agent.id}/execute`, {
                                 method: "POST",
                                 headers: { "Content-Type": "application/json" },
                                 body: JSON.stringify({
