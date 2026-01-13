@@ -12,6 +12,7 @@ export default function Sidebar({ activeSection, onSectionChange, isOpen, onClos
     { id: 'overview', label: 'Overview' },
     { id: 'charts', label: 'Charts' },
     { id: 'agents', label: 'Agents' },
+    { id: 'leaderboard', label: 'Leaderboard' },
     { id: 'integration', label: 'Integration' },
   ];
 

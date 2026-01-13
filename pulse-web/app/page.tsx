@@ -30,6 +30,7 @@ interface PulseStatus {
   predicted_block_gap: number;
   congestion_probability: number;
   ai_recommendation: string;
+  ai_explanation: string;
   // Legacy field (deprecated)
   lag_ms: number;
 }
@@ -47,6 +48,20 @@ interface Agent {
   queued_transactions: number;
   total_executions?: number;
   success_rate?: number;
+  last_execution_time?: number;
+  reputation_score?: number;
+}
+
+interface LeaderboardEntry {
+  id: string;
+  name: string;
+  reputation_score: number;
+  total_executions: number;
+  successful_executions: number;
+  failed_executions: number;
+  success_rate: number;
+  queued_transactions: number;
+  registered_at: number;
   last_execution_time?: number;
 }
 
@@ -77,10 +92,9 @@ export default function Home() {
   const [totalQueueSize, setTotalQueueSize] = useState(0);
   const [agentForm, setAgentForm] = useState({ id: "", name: "", priority: 5 });
   const [registering, setRegistering] = useState(false);
+  const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [activeSection, setActiveSection] = useState<string>("overview");
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [walletAddress, setWalletAddress] = useState<string | null>(null);
-  const [isConnecting, setIsConnecting] = useState(false);
   const [modal, setModal] = useState<{
     isOpen: boolean;
     title: string;
@@ -130,15 +144,23 @@ export default function Home() {
     return () => clearInterval(interval);
   }, []);
 
-  // Poll Agents List
+  // Poll Agents List and Leaderboard
   useEffect(() => {
     const interval = setInterval(async () => {
       try {
-        const res = await fetch("http://localhost:8080/agents");
-        if (res.ok) {
-          const json: AgentListResponse = await res.json();
-          setAgents(json.agents);
-          setTotalQueueSize(json.total_queue_size);
+        if (activeSection === "agents" || activeSection === "leaderboard") {
+          const res = await fetch("http://localhost:8080/agents");
+          if (res.ok) {
+            const json: AgentListResponse = await res.json();
+            setAgents(json.agents);
+            setTotalQueueSize(json.total_queue_size);
+          }
+          // Fetch leaderboard
+          const leaderboardRes = await fetch("http://localhost:8080/agents/leaderboard");
+          if (leaderboardRes.ok) {
+            const leaderboardData = await leaderboardRes.json();
+            setLeaderboard(leaderboardData.leaderboard || []);
+          }
         }
       } catch (err) {
         // Silently fail - agents list is optional
@@ -146,7 +168,7 @@ export default function Home() {
     }, 2000); // Poll every 2 seconds
 
     return () => clearInterval(interval);
-  }, []);
+  }, [activeSection]);
 
   // Chaos Toggle Handler
   const toggleChaos = async () => {
@@ -154,83 +176,6 @@ export default function Home() {
       await fetch("http://localhost:8080/simulate", { method: "POST" });
     } catch (e) {
       console.error("Failed to toggle chaos");
-    }
-  };
-
-  // Wallet Connection Handler
-  const connectWallet = async () => {
-    setIsConnecting(true);
-    try {
-      // Check if MetaMask is installed
-      if (typeof window !== 'undefined' && (window as any).ethereum) {
-        // Request account access
-        const accounts = await (window as any).ethereum.request({ 
-          method: 'eth_requestAccounts' 
-        });
-        
-        if (accounts && accounts.length > 0) {
-          setWalletAddress(accounts[0]);
-          setModal({
-            isOpen: true,
-            title: "WALLET CONNECTED",
-            message: `Wallet connected: ${accounts[0].substring(0, 6)}...${accounts[0].substring(38)}`,
-            type: "success",
-          });
-        }
-      } else {
-        alert('MetaMask is not installed. Please install MetaMask and the MultiversX Snap.');
-        window.open('https://metamask.io', '_blank');
-      }
-    } catch (error: any) {
-      console.error('Wallet connection error:', error);
-      alert(`Failed to connect wallet: ${error.message || 'Unknown error'}`);
-    } finally {
-      setIsConnecting(false);
-    }
-  };
-
-  // Wallet Disconnect Handler
-  const disconnectWallet = () => {
-    setWalletAddress(null);
-  };
-
-  // Sign and submit transaction
-  const signAndSubmitTransaction = async (agentId: string, transactionData: any) => {
-    if (!walletAddress) {
-      setModal({
-        isOpen: true,
-        title: "WALLET REQUIRED",
-        message: "Please connect your wallet first",
-        type: "warning",
-      });
-      return;
-    }
-
-    try {
-      // For MultiversX via MetaMask Snap, we'd use the MultiversX SDK
-      // For now, create a simple transaction structure
-      // In production, this would use @multiversx/sdk-core to build and sign
-      
-      // Note: This is a simplified version. Full implementation would:
-      // 1. Use MultiversX SDK to create transaction
-      // 2. Sign via MetaMask Snap
-      // 3. Get signed transaction hex
-      // 4. Submit to PULSE backend
-      
-      setModal({
-        isOpen: true,
-        title: "TRANSACTION SIGNING",
-        message: "Transaction signing via MetaMask Snap requires MultiversX SDK setup.\n\nFor demo: Use the \"TEST (SIMULATED)\" button for simulation mode.\n\nFor production: Agents should sign transactions using MultiversX SDK and submit the signed_transaction hex.",
-        type: "info",
-      });
-    } catch (error: any) {
-      console.error('Transaction signing error:', error);
-      setModal({
-        isOpen: true,
-        title: "SIGNING ERROR",
-        message: `Failed to sign transaction: ${error.message || 'Unknown error'}`,
-        type: "error",
-      });
     }
   };
 
@@ -468,8 +413,14 @@ export default function Home() {
               </div>
             </div>
           </div>
+          {data?.ai_explanation && (
+            <div className="mt-4 pt-4 border-t border-white/30">
+              <div className="text-xs uppercase opacity-70 mb-2">AI EXPLANATION</div>
+              <div className="text-xs opacity-70 leading-relaxed">{data.ai_explanation}</div>
+            </div>
+          )}
           <div className="mt-4 pt-4 border-t border-white text-xs opacity-70">
-            AI analyzes block gap trends and predicts congestion 15 seconds ahead
+            ML-powered prediction using ensemble models (EMA, regression, momentum) with multi-factor analysis. Explanations generated by LLM.
           </div>
         </div>
       </div>
@@ -673,6 +624,95 @@ export default function Home() {
     </div>
   );
 
+  // Render Leaderboard Section
+  const renderLeaderboard = () => (
+    <div className="space-y-6">
+      <div className="border border-white p-6">
+        <div className="text-lg font-bold mb-6 uppercase">Agent Leaderboard</div>
+        <div className="text-xs opacity-70 mb-4">
+          Agents ranked by reputation score. Reputation is calculated from success rate (60%), transaction volume (30%), and uptime (10%).
+        </div>
+        
+        {leaderboard.length === 0 ? (
+          <div className="text-center py-12 text-white/50">
+            No agents registered yet. Register agents to see the leaderboard.
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {leaderboard.map((agent, index) => {
+              const rank = index + 1;
+              const getRankBadge = () => {
+                if (rank === 1) return "🥇";
+                if (rank === 2) return "🥈";
+                if (rank === 3) return "🥉";
+                return `#${rank}`;
+              };
+              
+              const getReputationColor = (score: number) => {
+                if (score >= 80) return "text-green-400";
+                if (score >= 60) return "text-yellow-400";
+                if (score >= 40) return "text-orange-400";
+                return "text-red-400";
+              };
+              
+              return (
+                <div key={agent.id} className="border border-white p-4 hover:bg-white/5 transition-colors">
+                  <div className="flex items-center justify-between flex-wrap gap-4">
+                    <div className="flex items-center gap-4 flex-1 min-w-0">
+                      <div className="text-2xl font-bold w-12 text-center">
+                        {getRankBadge()}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="font-bold text-lg truncate">{agent.name}</div>
+                        <div className="text-xs opacity-70 truncate">ID: {agent.id}</div>
+                      </div>
+                    </div>
+                    
+                    <div className="flex items-center gap-6 flex-wrap">
+                      <div className="text-center">
+                        <div className={`text-2xl font-bold ${getReputationColor(agent.reputation_score)}`}>
+                          {agent.reputation_score.toFixed(1)}
+                        </div>
+                        <div className="text-xs opacity-70">Reputation</div>
+                      </div>
+                      
+                      <div className="text-center">
+                        <div className="text-lg font-bold">{agent.total_executions}</div>
+                        <div className="text-xs opacity-70">Executions</div>
+                      </div>
+                      
+                      <div className="text-center">
+                        <div className="text-lg font-bold">
+                          {(agent.success_rate * 100).toFixed(1)}%
+                        </div>
+                        <div className="text-xs opacity-70">Success</div>
+                      </div>
+                      
+                      <div className="text-center">
+                        <div className="text-lg font-bold">{agent.queued_transactions}</div>
+                        <div className="text-xs opacity-70">Queued</div>
+                      </div>
+                    </div>
+                  </div>
+                  
+                  <div className="mt-3 pt-3 border-t border-white/30 flex gap-6 text-xs opacity-70">
+                    <div>Successful: {agent.successful_executions}</div>
+                    <div>Failed: {agent.failed_executions}</div>
+                    {agent.last_execution_time && (
+                      <div>
+                        Last: {new Date(agent.last_execution_time * 1000).toLocaleTimeString()}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+
   // Render Agents Section
   const renderAgents = () => (
     <div className="space-y-6">
@@ -766,21 +806,6 @@ export default function Home() {
                         DELETE
                       </button>
                       <div className="flex flex-col gap-2">
-                        {walletAddress ? (
-                          <button
-                            onClick={() => signAndSubmitTransaction(agent.id, { test: true, timestamp: Date.now() })}
-                            className="border border-white px-4 py-2 text-xs uppercase hover:bg-white hover:text-black transition-all"
-                          >
-                            SIGN & SUBMIT TX
-                          </button>
-                        ) : (
-                          <button
-                            onClick={connectWallet}
-                            className="border border-white px-4 py-2 text-xs uppercase hover:bg-white hover:text-black transition-all"
-                          >
-                            CONNECT WALLET
-                          </button>
-                        )}
                         <button
                           onClick={async () => {
                             // Submit a test transaction (simulated - no signed_transaction)
@@ -911,18 +936,14 @@ if (status.status === 'STOP') {
       />
       <Header 
         onMenuToggle={() => setSidebarOpen(!sidebarOpen)}
-        walletAddress={walletAddress}
-        onConnectWallet={connectWallet}
-        onDisconnectWallet={disconnectWallet}
-        isConnecting={isConnecting}
       />
       
       <main className="lg:pl-64 p-6 md:p-8 lg:p-10">
         {/* Render Active Section */}
         {activeSection === "overview" && renderOverview()}
-        {activeSection === "metrics" && renderMetrics()}
         {activeSection === "charts" && renderCharts()}
         {activeSection === "agents" && renderAgents()}
+        {activeSection === "leaderboard" && renderLeaderboard()}
         {activeSection === "integration" && renderIntegration()}
 
         {/* Footer */}

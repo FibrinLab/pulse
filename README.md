@@ -17,7 +17,6 @@
 *   **🤖 Agent Execution Gateway:** Register agents, submit transactions to an AI-controlled execution queue with automatic throttling based on network conditions.
 *   **🔒 Multi-Agent Coordination:** Resource locking, conflict detection, and agent health monitoring to coordinate multiple agents safely.
 *   **📡 Transaction Execution:** Real transaction broadcasting to MultiversX network with pre-signed transaction support.
-*   **💼 MetaMask Integration:** Wallet connection/disconnection for transaction signing in the dashboard.
 *   **🔥 Chaos Mode:** Simulation tool for demos—inject artificial network latency to test your agent's safety mechanisms.
 *   **🖥️ Hacker Dashboard:** A "Kernel Panic" styled CLI/Web interface with tab-based navigation for monitoring network status, metrics, charts, and agent management.
 
@@ -107,6 +106,7 @@ The `/status` endpoint returns:
   "predicted_block_gap": 4,
   "congestion_probability": 0.15,
   "ai_recommendation": "EXECUTE",
+  "ai_explanation": "Network conditions are optimal for execution...",
   "lag_ms": 0
 }
 ```
@@ -120,6 +120,7 @@ The `/status` endpoint returns:
 - `predicted_block_gap`: Predicted block gap 15 seconds into the future
 - `congestion_probability`: 0.0-1.0 probability of congestion
 - `ai_recommendation`: `"EXECUTE"`, `"WAIT"`, or `"PAUSE"` based on predictions
+- `ai_explanation`: Natural language explanation of the recommendation (LLM-generated, requires OPENAI_API_KEY)
 
 ---
 
@@ -136,7 +137,8 @@ Register a new agent with PULSE.
 {
   "id": "arbitrage_bot_1",
   "name": "Arbitrage Bot",
-  "priority": 8
+  "priority": 8,
+  "webhook_url": "https://your-agent.com/webhook"  // Optional: webhook URL for transaction notifications
 }
 ```
 
@@ -148,7 +150,9 @@ Submit a transaction for execution. Supports both simulation mode (transaction_d
   "transaction_data": "{...}",  // Optional: for simulation/demo
   "signed_transaction": "0x...", // Optional: pre-signed transaction hex for real execution
   "priority": 8,
-  "resources": ["token:USDC", "pool:1"]  // Optional: resource identifiers for conflict detection
+  "resources": ["token:USDC", "pool:1"],  // Optional: resource identifiers for conflict detection
+  "max_wait_ms": 60000,  // Optional: maximum time to wait in queue (ms) - transaction expires after this
+  "max_retries": 3  // Optional: maximum retry attempts for failed transactions (default: 3)
 }
 ```
 
@@ -163,6 +167,15 @@ Check for resource conflicts for an agent's queued transactions.
 
 **GET /agents**
 List all registered agents with queue statistics and health metrics.
+
+**GET /agents/leaderboard**
+Get agent leaderboard ranked by reputation score with performance metrics.
+
+**DELETE /agents/:id**
+Delete an agent and clean up all associated resources (queued transactions, resource locks).
+
+**POST /agents/:id/cancel**
+Cancel a queued transaction by transaction ID.
 
 ### How It Works
 
@@ -180,23 +193,33 @@ List all registered agents with queue statistics and health metrics.
 
 ### Multi-Agent Coordination
 
-- **Resource Locking:** Resources are locked during transaction execution to prevent conflicts
+- **Resource Locking:** Resources are locked during transaction execution to prevent conflicts (with 60s timeout to prevent deadlocks)
 - **Conflict Detection:** System detects when multiple agents want to use the same resource
-- **Priority System:** Higher priority transactions execute first
+- **Priority Queue:** Uses efficient BinaryHeap data structure for O(log n) priority-based transaction processing
 - **Health Monitoring:** Track execution success rates, failure counts, and performance metrics per agent
+- **Reputation System:** Agents are ranked by performance (success rate, volume, uptime)
 
 ### Transaction Execution Modes
 
 - **Real Execution:** Agents provide pre-signed transaction hex → PULSE broadcasts to MultiversX network
 - **Simulation Mode:** No signed transaction provided → PULSE simulates execution (for demos/testing)
 
+### Advanced Features
+
+- **Transaction Expiration:** Transactions can expire after a configurable `max_wait_ms` timeout
+- **Retry Logic:** Failed transactions are automatically retried with exponential backoff (configurable `max_retries`)
+- **Status Tracking:** Comprehensive transaction status tracking (Queued, Executing, Completed, Failed, Expired, Cancelled)
+- **Webhook Notifications:** Optional webhook URLs for real-time transaction status updates (completed/failed/expired)
+- **Resource Lock Timeouts:** Automatic cleanup of expired resource locks (60s timeout) to prevent deadlocks
+- **Priority Queue:** Efficient BinaryHeap-based queue for O(log n) insertion and removal
+
 ### Dashboard Features
 
-- **Tab-based Navigation:** Overview, Charts, Agents, Integration sections
+- **Tab-based Navigation:** Overview, Charts, Agents, Leaderboard, Integration sections
 - **Real-time Metrics:** Live updates of block gap, registry size, gap velocity
-- **AI Prediction Display:** Visual indicators for predicted gap, congestion probability, and recommendations
-- **Agent Management UI:** Register agents, view queue status, submit transactions
-- **MetaMask Integration:** Connect/disconnect wallet for transaction signing
+- **AI Prediction Display:** Visual indicators for predicted gap, congestion probability, and recommendations with LLM-generated explanations
+- **Agent Management UI:** Register agents, view queue status, submit transactions, delete agents
+- **Agent Leaderboard:** Ranked list of agents by reputation score with performance metrics
 - **Color-coded Status:** Visual indicators for network status (GO=green, WARNING=yellow, STOP=red)
 - **Live Charts:** Registry size visualization over time
 

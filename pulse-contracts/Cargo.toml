@@ -1,0 +1,14 @@
+[workspace]
+members = [
+    "pulse-oracle",
+    "pulse-conditional-execution",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+
+[workspace.dependencies]
+multiversx-sc = "0.51.0"
+multiversx-sc-codec = "0.51.0"
+multiversx-sc-codec-derive = "0.51.0"
