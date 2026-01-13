@@ -283,3 +283,7 @@ When wallet is configured, the backend automatically updates the Oracle contract
 - AI recommendation (0=EXECUTE, 1=WAIT, 2=PAUSE)
 
 For detailed contract documentation, see [`pulse-contracts/README.md`](pulse-contracts/README.md).
+
+
+
+@ Akanimoh Osutuk
