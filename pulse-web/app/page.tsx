@@ -82,8 +82,8 @@ interface QueueStatusResponse {
 
 // --- Main Dashboard ---
 
-// API URL from environment variable (for production) or localhost (for development)
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
+// API URL - use relative URLs when served from same domain, otherwise use env var or localhost
+const API_URL = process.env.NEXT_PUBLIC_API_URL || (typeof window !== 'undefined' ? '' : 'http://localhost:8080');
 
 export default function Home() {
   const [data, setData] = useState<PulseStatus | null>(null);

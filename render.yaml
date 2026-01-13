@@ -1,10 +1,23 @@
 services:
-  # Backend Service (Rust/Axum)
+  # Combined Service (Rust Backend + Next.js Frontend)
+  # Note: This requires Node.js to be available during build
+  # If Node.js is not available in Render's Rust build environment,
+  # you may need to use a custom Dockerfile or deploy as separate services
   - type: web
-    name: pulse-backend
+    name: pulse
     runtime: rust
     plan: free
-    buildCommand: cd pulse-core && cargo build --release
+    buildCommand: |
+      # Install Node.js if not available (for Render's Rust environment)
+      if ! command -v node &> /dev/null; then
+        echo "Node.js not found. Installing..."
+        curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
+        apt-get install -y nodejs || (echo "Failed to install Node.js. Consider using separate services." && exit 1)
+      fi
+      # Build Next.js frontend
+      cd pulse-web && npm install && npm run build && cd ..
+      # Build Rust backend
+      cd pulse-core && cargo build --release
     startCommand: cd pulse-core && ./target/release/pulse-core
     envVars:
       - key: PORT
@@ -15,19 +28,3 @@ services:
         sync: false  # Optional - set in Render dashboard if using Oracle updates
       - key: ORACLE_WALLET_ADDRESS
         sync: false  # Optional - set in Render dashboard if using Oracle updates
-
-  # Frontend Service (Next.js)
-  - type: web
-    name: pulse-frontend
-    runtime: node
-    plan: free
-    buildCommand: cd pulse-web && npm install && npm run build
-    startCommand: cd pulse-web && npm start
-    envVars:
-      - key: NEXT_PUBLIC_API_URL
-        fromService:
-          name: pulse-backend
-          type: web
-          property: host
-      - key: NODE_ENV
-        value: production

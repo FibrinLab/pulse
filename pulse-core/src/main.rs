@@ -4,7 +4,7 @@ use axum::{
 };
 use std::sync::Arc;
 use tokio;
-use tower_http::cors::CorsLayer;
+use tower_http::{cors::CorsLayer, services::ServeDir};
 
 mod types;
 mod api;
@@ -75,7 +75,7 @@ async fn main() {
         run_execution_processor(executor_state).await;
     });
 
-    // Start API Server
+    // Start API Server with static file serving
     let app = Router::new()
         .route("/status", get(get_status))
         .route("/ai/decisions", get(get_ai_decisions))
@@ -90,6 +90,7 @@ async fn main() {
         .route("/agents/:id/cancel", post(cancel_transaction))
         .route("/agents/leaderboard", get(get_leaderboard))
         .route("/agents", get(list_agents))
+        .fallback_service(ServeDir::new("../pulse-web/out"))
         .layer(CorsLayer::permissive())
         .with_state(state);
 
