@@ -237,3 +237,49 @@ curl -X POST http://localhost:8080/simulate
 ```
 
 This will artificially increase the block gap, forcing the status to **STOP** and turning the dashboard **RED**.
+
+---
+
+## 🔗 Smart Contract Integration
+
+PULSE includes onchain Oracle and Conditional Execution smart contracts for trustless access to network metrics and conditional transaction execution.
+
+### Deployed Contracts (Devnet)
+
+- **Oracle Contract**: `erd1qqqqqqqqqqqqqpgqftmh80awu5y7prml5uy7qexykp3k8n9wd8ssj7hsk6`
+  - Stores network metrics onchain (block gap, registry size, gap velocity, AI recommendation)
+  - Updated automatically by PULSE backend (when wallet configured)
+
+- **Conditional Execution Contract**: `erd1qqqqqqqqqqqqqpgq6p9drr32enejy9s4hqxdxqt3quafxcaxd8ssrhpnnl`
+  - Enables agents to set execution conditions based on Oracle metrics
+  - Supports conditional transaction execution
+
+### Backend Integration
+
+The PULSE backend includes integration modules for smart contract interaction:
+
+- **Oracle Integration** (`pulse-core/src/oracle.rs`): Functions to query and update Oracle contract
+- **Contract Addresses** (`pulse-core/src/contracts.rs`): Network-aware contract address configuration
+- **Wallet Integration** (`pulse-core/src/wallet.rs`): Wallet/PEM file support for transaction signing
+
+#### Environment Variables (Optional)
+
+To enable automatic Oracle contract updates, configure the following environment variables:
+
+```bash
+# Oracle wallet configuration (for updating Oracle contract)
+export ORACLE_WALLET_PEM="/path/to/wallet.pem"      # Path to PEM wallet file
+export ORACLE_WALLET_ADDRESS="erd1..."              # Wallet address (Bech32)
+```
+
+**Note:** Without wallet configuration, the backend will monitor and provide metrics via API, but will not update the onchain Oracle contract. Oracle updates require wallet/PEM file integration for transaction signing.
+
+#### Automatic Oracle Updates
+
+When wallet is configured, the backend automatically updates the Oracle contract after each metrics calculation cycle. Updates include:
+- Block gap
+- Registry size
+- Gap velocity (fixed-point: velocity * 10000)
+- AI recommendation (0=EXECUTE, 1=WAIT, 2=PAUSE)
+
+For detailed contract documentation, see [`pulse-contracts/README.md`](pulse-contracts/README.md).

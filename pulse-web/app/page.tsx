@@ -82,6 +82,9 @@ interface QueueStatusResponse {
 
 // --- Main Dashboard ---
 
+// API URL from environment variable (for production) or localhost (for development)
+const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
+
 export default function Home() {
   const [data, setData] = useState<PulseStatus | null>(null);
   const [history, setHistory] = useState<DataPoint[]>([]);
@@ -120,7 +123,7 @@ export default function Home() {
   useEffect(() => {
     const interval = setInterval(async () => {
       try {
-        const res = await fetch("http://localhost:8080/status");
+        const res = await fetch(`${API_URL}/status`);
         if (!res.ok) throw new Error("Connection Refused");
         const json: PulseStatus = await res.json();
         
@@ -149,14 +152,14 @@ export default function Home() {
     const interval = setInterval(async () => {
       try {
         if (activeSection === "agents" || activeSection === "leaderboard") {
-          const res = await fetch("http://localhost:8080/agents");
+          const res = await fetch(`${API_URL}/agents`);
           if (res.ok) {
             const json: AgentListResponse = await res.json();
             setAgents(json.agents);
             setTotalQueueSize(json.total_queue_size);
           }
           // Fetch leaderboard
-          const leaderboardRes = await fetch("http://localhost:8080/agents/leaderboard");
+          const leaderboardRes = await fetch(`${API_URL}/agents/leaderboard`);
           if (leaderboardRes.ok) {
             const leaderboardData = await leaderboardRes.json();
             setLeaderboard(leaderboardData.leaderboard || []);
@@ -205,7 +208,7 @@ export default function Home() {
           }
           
           // Refresh agent list
-          const agentsRes = await fetch("http://localhost:8080/agents");
+          const agentsRes = await fetch(`${API_URL}/agents`);
           if (agentsRes.ok) {
             const agentsData: AgentListResponse = await agentsRes.json();
             setAgents(agentsData.agents);
@@ -256,7 +259,7 @@ export default function Home() {
       if (res.ok) {
         setAgentForm({ id: "", name: "", priority: 5 });
         // Refresh agents list
-        const agentsRes = await fetch("http://localhost:8080/agents");
+        const agentsRes = await fetch(`${API_URL}/agents`);
         if (agentsRes.ok) {
           const agentsData: AgentListResponse = await agentsRes.json();
           setAgents(agentsData.agents);

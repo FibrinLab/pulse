@@ -1,20 +1,21 @@
 [package]
 name = "pulse-conditional-execution"
 version = "0.1.0"
+authors = ["PULSE Team"]
 edition = "2021"
+publish = false
 
 [lib]
 path = "src/lib.rs"
-crate-type = ["cdylib"]
 
-[dependencies]
-multiversx-sc = { workspace = true }
-multiversx-sc-codec = { workspace = true }
-multiversx-sc-codec-derive = { workspace = true }
+[dependencies.multiversx-sc]
+version = "0.63.0"
 
-[profile.release]
-opt-level = "z"     # Optimize for size
-lto = true          # Enable Link Time Optimization
-codegen-units = 1   # Better optimization
-panic = "abort"     # Smaller binary size
-strip = true        # Strip symbols
+[dev-dependencies.multiversx-sc-scenario]
+version = "0.63.0"
+
+[workspace]
+members = [
+    "meta",
+    "interactor",
+]

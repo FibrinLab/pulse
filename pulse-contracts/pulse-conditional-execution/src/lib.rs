@@ -1,9 +1,11 @@
 #![no_std]
 
 multiversx_sc::imports!();
+use multiversx_sc::derive_imports::*;
 
 /// Execution Condition Structure
-#[derive(TypeAbi, TopEncode, TopDecode, NestedEncode, NestedDecode, Clone, PartialEq, Debug)]
+#[type_abi]
+#[derive(TopEncode, TopDecode, NestedEncode, NestedDecode, Clone, PartialEq, Debug, ManagedVecItem)]
 pub struct ExecutionCondition {
     pub max_block_gap: u64,
     pub max_congestion_probability: u64,  // Scaled to 10000 (0.5 = 5000, 1.0 = 10000)
@@ -85,9 +87,9 @@ pub trait PulseConditionalExecution {
         
         // Read metrics from Oracle contract
         let oracle_address = self.oracle_address().get();
-        let oracle_contract = self.contract_proxy(oracle_address);
+        let mut oracle_contract = self.contract_proxy(oracle_address);
         
-        let (block_gap, _registry_size, gap_velocity, ai_recommendation, _last_update) = 
+        let (block_gap, _registry_size, _gap_velocity, ai_recommendation, _last_update): (u64, u64, i64, u8, u64) = 
             oracle_contract.get_metrics().execute_on_dest_context();
         
         // Check block gap

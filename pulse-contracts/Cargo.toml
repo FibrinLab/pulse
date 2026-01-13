@@ -2,13 +2,15 @@
 members = [
     "pulse-oracle",
     "pulse-conditional-execution",
+    "interactor"
 ]
+resolver = "2"
 
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
 
 [workspace.dependencies]
-multiversx-sc = "0.51.0"
-multiversx-sc-codec = "0.51.0"
-multiversx-sc-codec-derive = "0.51.0"
+multiversx-sc = "0.64.0"
+multiversx-sc-codec = "0.24.0"
+multiversx-sc-codec-derive = "0.24.0"

@@ -1,0 +1,215 @@
+{
+    "buildInfo": {
+        "rustc": {
+            "version": "1.90.0",
+            "commitHash": "1159e78c4747b02ef996e55082b704c09b970588",
+            "commitDate": "2025-09-14",
+            "channel": "Stable",
+            "host": "aarch64-apple-darwin",
+            "short": "rustc 1.90.0 (1159e78c4 2025-09-14) (Homebrew)",
+            "llvmVersion": "21.1"
+        },
+        "contractCrate": {
+            "name": "pulse-conditional-execution",
+            "version": "0.1.0"
+        },
+        "framework": {
+            "name": "multiversx-sc",
+            "version": "0.63.3"
+        }
+    },
+    "docs": [
+        "Conditional Execution Contract",
+        "",
+        "Allows agents to register execution conditions that must be met before transactions execute.",
+        "Conditions are checked against the PULSE Oracle contract metrics."
+    ],
+    "name": "PulseConditionalExecution",
+    "constructor": {
+        "inputs": [
+            {
+                "name": "oracle_address",
+                "type": "Address"
+            }
+        ],
+        "outputs": []
+    },
+    "endpoints": [
+        {
+            "docs": [
+                "Register an execution condition for an agent",
+                "Returns condition_id that can be used to reference this condition"
+            ],
+            "name": "registerCondition",
+            "mutability": "mutable",
+            "inputs": [
+                {
+                    "name": "condition",
+                    "type": "ExecutionCondition"
+                }
+            ],
+            "outputs": [
+                {
+                    "type": "u64"
+                }
+            ]
+        },
+        {
+            "docs": [
+                "Update an existing condition (only by owner)"
+            ],
+            "name": "updateCondition",
+            "mutability": "mutable",
+            "inputs": [
+                {
+                    "name": "condition_id",
+                    "type": "u64"
+                },
+                {
+                    "name": "condition",
+                    "type": "ExecutionCondition"
+                }
+            ],
+            "outputs": []
+        },
+        {
+            "docs": [
+                "Remove a condition (only by owner)"
+            ],
+            "name": "removeCondition",
+            "mutability": "mutable",
+            "inputs": [
+                {
+                    "name": "condition_id",
+                    "type": "u64"
+                }
+            ],
+            "outputs": []
+        },
+        {
+            "docs": [
+                "Check if a condition is met (reads from Oracle contract)",
+                "Returns true if condition is satisfied"
+            ],
+            "name": "checkCondition",
+            "mutability": "mutable",
+            "inputs": [
+                {
+                    "name": "condition_id",
+                    "type": "u64"
+                }
+            ],
+            "outputs": [
+                {
+                    "type": "bool"
+                }
+            ]
+        },
+        {
+            "docs": [
+                "Get condition details"
+            ],
+            "name": "getCondition",
+            "mutability": "readonly",
+            "inputs": [
+                {
+                    "name": "condition_id",
+                    "type": "u64"
+                }
+            ],
+            "outputs": [
+                {
+                    "type": "Option<ExecutionCondition>"
+                }
+            ]
+        },
+        {
+            "docs": [
+                "Get condition owner"
+            ],
+            "name": "getConditionOwner",
+            "mutability": "readonly",
+            "inputs": [
+                {
+                    "name": "condition_id",
+                    "type": "u64"
+                }
+            ],
+            "outputs": [
+                {
+                    "type": "Option<Address>"
+                }
+            ]
+        },
+        {
+            "docs": [
+                "Get all condition IDs for an owner"
+            ],
+            "name": "getOwnerConditions",
+            "mutability": "readonly",
+            "inputs": [
+                {
+                    "name": "owner",
+                    "type": "Address"
+                }
+            ],
+            "outputs": [
+                {
+                    "type": "List<u64>"
+                }
+            ]
+        },
+        {
+            "docs": [
+                "Update Oracle contract address (only owner)"
+            ],
+            "name": "setOracleAddress",
+            "mutability": "mutable",
+            "inputs": [
+                {
+                    "name": "oracle_address",
+                    "type": "Address"
+                }
+            ],
+            "outputs": []
+        },
+        {
+            "docs": [
+                "Transfer ownership (only callable by current owner)"
+            ],
+            "name": "transferOwnership",
+            "mutability": "mutable",
+            "inputs": [
+                {
+                    "name": "new_owner",
+                    "type": "Address"
+                }
+            ],
+            "outputs": []
+        }
+    ],
+    "esdtAttributes": [],
+    "hasCallback": false,
+    "types": {
+        "ExecutionCondition": {
+            "type": "struct",
+            "docs": [
+                "Execution Condition Structure"
+            ],
+            "fields": [
+                {
+                    "name": "max_block_gap",
+                    "type": "u64"
+                },
+                {
+                    "name": "max_congestion_probability",
+                    "type": "u64"
+                },
+                {
+                    "name": "required_recommendation",
+                    "type": "u8"
+                }
+            ]
+        }
+    }
+}

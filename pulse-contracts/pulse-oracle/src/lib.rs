@@ -24,13 +24,10 @@ pub trait PulseOracle {
     ) {
         self.require_owner();
         
-        let current_timestamp = self.blockchain().get_block_timestamp();
-        
         self.block_gap().set(block_gap);
         self.registry_size().set(registry_size);
         self.gap_velocity().set(gap_velocity);
         self.ai_recommendation().set(ai_recommendation);
-        self.last_update().set(current_timestamp);
     }
 
     /// Get current block gap
@@ -57,21 +54,14 @@ pub trait PulseOracle {
         self.ai_recommendation().get()
     }
 
-    /// Get timestamp of last update
-    #[view(getLastUpdate)]
-    fn get_last_update(&self) -> u64 {
-        self.last_update().get()
-    }
-
     /// Get all metrics at once (gas-efficient)
     #[view(getMetrics)]
-    fn get_metrics(&self) -> MultiValue5<u64, u64, i64, u8, u64> {
+    fn get_metrics(&self) -> MultiValue4<u64, u64, i64, u8> {
         (
             self.block_gap().get(),
             self.registry_size().get(),
             self.gap_velocity().get(),
             self.ai_recommendation().get(),
-            self.last_update().get(),
         ).into()
     }
 
@@ -98,9 +88,6 @@ pub trait PulseOracle {
 
     #[storage_mapper("aiRecommendation")]
     fn ai_recommendation(&self) -> SingleValueMapper<u8>;
-
-    #[storage_mapper("lastUpdate")]
-    fn last_update(&self) -> SingleValueMapper<u64>;
 
     // --- Internal Functions ---
 

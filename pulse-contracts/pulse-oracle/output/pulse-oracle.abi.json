@@ -1,0 +1,151 @@
+{
+    "buildInfo": {
+        "rustc": {
+            "version": "1.92.0",
+            "commitHash": "ded5c06cf21d2b93bffd5d884aa6e96934ee4234",
+            "commitDate": "2025-12-08",
+            "channel": "Stable",
+            "host": "aarch64-apple-darwin",
+            "short": "rustc 1.92.0 (ded5c06cf 2025-12-08)",
+            "llvmVersion": "21.1"
+        },
+        "contractCrate": {
+            "name": "pulse-oracle",
+            "version": "0.1.0"
+        },
+        "framework": {
+            "name": "multiversx-sc",
+            "version": "0.63.3"
+        }
+    },
+    "docs": [
+        "PULSE Oracle Contract",
+        "",
+        "Stores real-time network metrics onchain for trustless access by agents.",
+        "Metrics are updated by the PULSE backend and can be read by any agent."
+    ],
+    "name": "PulseOracle",
+    "constructor": {
+        "inputs": [],
+        "outputs": []
+    },
+    "endpoints": [
+        {
+            "docs": [
+                "Update metrics (only callable by owner/backend)"
+            ],
+            "name": "updateMetrics",
+            "mutability": "mutable",
+            "inputs": [
+                {
+                    "name": "block_gap",
+                    "type": "u64"
+                },
+                {
+                    "name": "registry_size",
+                    "type": "u64"
+                },
+                {
+                    "name": "gap_velocity",
+                    "type": "i64"
+                },
+                {
+                    "name": "ai_recommendation",
+                    "type": "u8"
+                }
+            ],
+            "outputs": []
+        },
+        {
+            "docs": [
+                "Get current block gap"
+            ],
+            "name": "getBlockGap",
+            "mutability": "readonly",
+            "inputs": [],
+            "outputs": [
+                {
+                    "type": "u64"
+                }
+            ]
+        },
+        {
+            "docs": [
+                "Get current registry size"
+            ],
+            "name": "getRegistrySize",
+            "mutability": "readonly",
+            "inputs": [],
+            "outputs": [
+                {
+                    "type": "u64"
+                }
+            ]
+        },
+        {
+            "docs": [
+                "Get current gap velocity (returns fixed-point: divide by 10000 to get blocks/second)"
+            ],
+            "name": "getGapVelocity",
+            "mutability": "readonly",
+            "inputs": [],
+            "outputs": [
+                {
+                    "type": "i64"
+                }
+            ]
+        },
+        {
+            "docs": [
+                "Get current AI recommendation (0=EXECUTE, 1=WAIT, 2=PAUSE)"
+            ],
+            "name": "getAiRecommendation",
+            "mutability": "readonly",
+            "inputs": [],
+            "outputs": [
+                {
+                    "type": "u8"
+                }
+            ]
+        },
+        {
+            "docs": [
+                "Get all metrics at once (gas-efficient)"
+            ],
+            "name": "getMetrics",
+            "mutability": "readonly",
+            "inputs": [],
+            "outputs": [
+                {
+                    "type": "u64"
+                },
+                {
+                    "type": "u64"
+                },
+                {
+                    "type": "i64"
+                },
+                {
+                    "type": "u8"
+                }
+            ]
+        },
+        {
+            "docs": [
+                "Transfer ownership (only callable by current owner)"
+            ],
+            "name": "transferOwnership",
+            "mutability": "mutable",
+            "inputs": [
+                {
+                    "name": "new_owner",
+                    "type": "Address"
+                }
+            ],
+            "outputs": []
+        }
+    ],
+    "esdtAttributes": [],
+    "hasCallback": false,
+    "types": {}
+}

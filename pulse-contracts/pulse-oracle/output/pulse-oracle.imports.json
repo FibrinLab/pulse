@@ -1,0 +1,23 @@
+[
+  "checkNoPayment",
+  "getNumArguments",
+  "mBufferAppend",
+  "mBufferAppendBytes",
+  "mBufferEq",
+  "mBufferFromSmallIntSigned",
+  "mBufferFromSmallIntUnsigned",
+  "mBufferGetArgument",
+  "mBufferGetLength",
+  "mBufferSetBytes",
+  "mBufferStorageLoad",
+  "mBufferStorageStore",
+  "mBufferToSmallIntSigned",
+  "mBufferToSmallIntUnsigned",
+  "managedCaller",
+  "managedSignalError",
+  "signalError",
+  "smallIntFinishSigned",
+  "smallIntFinishUnsigned",
+  "smallIntGetSignedArgument",
+  "smallIntGetUnsignedArgument"
+]

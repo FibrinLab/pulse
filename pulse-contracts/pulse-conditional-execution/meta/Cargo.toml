@@ -1,0 +1,12 @@
+[package]
+name = "pulse-conditional-execution-meta"
+version = "0.0.0"
+authors = ["PULSE Team"]
+edition = "2021"
+publish = false
+
+[dependencies.pulse-conditional-execution]
+path = ".."
+
+[dependencies.multiversx-sc-meta-lib]
+version = "0.63.0"

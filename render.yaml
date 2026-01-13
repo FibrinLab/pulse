@@ -1,0 +1,33 @@
+services:
+  # Backend Service (Rust/Axum)
+  - type: web
+    name: pulse-backend
+    runtime: rust
+    plan: free
+    buildCommand: cd pulse-core && cargo build --release
+    startCommand: cd pulse-core && ./target/release/pulse-core
+    envVars:
+      - key: PORT
+        value: 8080
+      - key: OPENAI_API_KEY
+        sync: false  # Set in Render dashboard
+      - key: ORACLE_WALLET_PEM
+        sync: false  # Optional - set in Render dashboard if using Oracle updates
+      - key: ORACLE_WALLET_ADDRESS
+        sync: false  # Optional - set in Render dashboard if using Oracle updates
+
+  # Frontend Service (Next.js)
+  - type: web
+    name: pulse-frontend
+    runtime: node
+    plan: free
+    buildCommand: cd pulse-web && npm install && npm run build
+    startCommand: cd pulse-web && npm start
+    envVars:
+      - key: NEXT_PUBLIC_API_URL
+        fromService:
+          name: pulse-backend
+          type: web
+          property: host
+      - key: NODE_ENV
+        value: production

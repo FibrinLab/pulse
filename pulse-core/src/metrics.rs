@@ -128,4 +128,14 @@ pub async fn update_metrics(
     while decision_log.len() > 50 {
         decision_log.pop_front();
     }
+    
+    // Optionally update Oracle contract (if wallet is configured)
+    // Spawn async task to update Oracle without blocking metrics update
+    let state_clone = state.clone();
+    let network_clone = network.to_string();
+    tokio::spawn(async move {
+        if let Err(e) = crate::oracle::update_oracle_metrics(state_clone, &network_clone).await {
+            eprintln!("[ORACLE] Failed to update Oracle contract: {}", e);
+        }
+    });
 }

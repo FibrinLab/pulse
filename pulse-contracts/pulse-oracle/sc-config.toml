@@ -1,0 +1,2 @@
+[[proxy]]
+path = "interactor/src/pulse_oracle_proxy.rs"

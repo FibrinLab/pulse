@@ -16,6 +16,9 @@ mod handlers;
 mod reputation;
 mod llm;
 mod webhooks;
+mod oracle;
+mod contracts;
+mod wallet;
 
 use types::AppState;
 use watcher::run_watcher;
@@ -90,8 +93,14 @@ async fn main() {
         .layer(CorsLayer::permissive())
         .with_state(state);
 
-    let listener = tokio::net::TcpListener::bind("0.0.0.0:8080").await.unwrap();
-    println!("[SERVER] PULSE API listening on http://0.0.0.0:8080");
+    // Use PORT environment variable (Render provides this) or default to 8080
+    let port = std::env::var("PORT")
+        .unwrap_or_else(|_| "8080".to_string())
+        .parse::<u16>()
+        .unwrap_or(8080);
+    let addr = format!("0.0.0.0:{}", port);
+    let listener = tokio::net::TcpListener::bind(&addr).await.unwrap();
+    println!("[SERVER] PULSE API listening on http://{}", addr);
     println!("[SERVER] Endpoints:");
     println!("[SERVER]   GET  /status");
     println!("[SERVER]   GET  /ai/decisions");

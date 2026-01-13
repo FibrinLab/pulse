@@ -1,0 +1,2 @@
+[[proxy]]
+path = "interactor/src/pulse_conditional_execution_proxy.rs"
